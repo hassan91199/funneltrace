@@ -1,0 +1,154 @@
+html,
+body {
+  margin: 0;
+}
+
+.site {
+  min-height: 100vh;
+  background: #f4f1ea;
+  color: #1f2a37;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+.site-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 1.1rem 2rem;
+  background: #1d4d4f;
+  color: #f4f1ea;
+}
+
+.site-brand {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.site-tag {
+  font-size: 0.9rem;
+  opacity: 0.85;
+}
+
+.site-main {
+  flex: 1;
+  width: min(1000px, 100%);
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2.5rem;
+  align-items: start;
+}
+
+.site-hero h1 {
+  margin: 0 0 1rem;
+  font-size: 2.1rem;
+  line-height: 1.2;
+  color: #1d4d4f;
+}
+
+.site-hero p {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+
+.site-card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 1.5rem;
+  box-shadow: 0 6px 24px rgba(31, 42, 55, 0.12);
+}
+
+.site-card h2 {
+  margin: 0 0 1rem;
+  font-size: 1.2rem;
+  color: #1d4d4f;
+}
+
+.contact-form {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.contact-form label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.9rem;
+}
+
+.contact-form input,
+.contact-form textarea {
+  font: inherit;
+  font-weight: 400;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid #c9d1d9;
+  border-radius: 8px;
+  background: #fff;
+  color: #1f2a37;
+}
+
+.contact-form input:focus,
+.contact-form textarea:focus {
+  outline: 2px solid #e08a2b;
+  outline-offset: 1px;
+}
+
+.contact-form button {
+  font: inherit;
+  font-weight: 700;
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-radius: 8px;
+  background: #e08a2b;
+  color: #1b1304;
+  cursor: pointer;
+}
+
+.contact-form button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.form-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 0.9rem;
+}
+
+.form-thanks {
+  margin: 0;
+  padding: 1rem;
+  border-radius: 8px;
+  background: #e7f3ec;
+  color: #14532d;
+  line-height: 1.5;
+}
+
+.site-footer {
+  padding: 1.2rem 2rem;
+  font-size: 0.85rem;
+  color: #5b6672;
+  border-top: 1px solid #e0dbd0;
+}
+
+@media (max-width: 800px) {
+  .site-main {
+    grid-template-columns: 1fr;
+  }
+
+  .form-row {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { channelName, describeEvent, leadContext, leadNames, mergeEvents, type TraceEvent } from "@/lib/trace";
+import { EVENT_TYPES, channelName, describeEvent, leadContext, leadNames, mergeEvents, type TraceEvent } from "@/lib/trace";
 
 const ev = (id: number, type: string, payload: Record<string, unknown> = {}, lead = "L1"): TraceEvent => ({
   id,
@@ -54,10 +54,48 @@ describe("describeEvent", () => {
     expect(bad.detail).toBe("HubSpot 401");
   });
 
-  it("shows the would-send payload", () => {
-    const d = describeEvent(ev(6, "would_send", { channel: "web_form", to: "a@x.co", subject: "Re: hi" }));
-    expect(d.title).toBe("Would send via web form to a@x.co");
+  it("says a WhatsApp reply was sent, to a masked number", () => {
+    const d = describeEvent(ev(6, "reply_sent", { channel: "whatsapp", to: "•••• 0142", message_id: "wamid.1" }));
+    expect(d.title).toBe("Reply sent on WhatsApp to •••• 0142");
+    expect(d.tone).toBe("success");
+  });
+
+  it("explains why a reply was not delivered, in plain words", () => {
+    const base = { channel: "whatsapp", to: "•••• 0142", error: "raw text from Meta" };
+    const cases: [string, string][] = [
+      ["recipient_not_allowed", "recipient is not on the allowed list"],
+      ["window_expired", "outside the 24-hour reply window"],
+      ["auth", "WhatsApp access token was rejected"],
+      ["rate_limit", "WhatsApp rate limit reached"],
+      ["not_configured", "WhatsApp is not configured"],
+      ["other", "delivery failed"],
+    ];
+    for (const [kind, reason] of cases) {
+      const d = describeEvent(ev(7, "reply_failed", { ...base, kind }));
+      expect(d.title).toBe(`Reply not sent: ${reason}`);
+      expect(d.detail).toBe("raw text from Meta");
+      expect(d.tone).toBe("error");
+    }
+  });
+
+  it("says a web-form reply was only logged because email is not connected", () => {
+    const d = describeEvent(ev(8, "reply_logged", { channel: "web_form", to: "a@x.co", subject: "Re: hi" }));
+    expect(d.title).toBe("Reply logged, not sent: email is not connected");
     expect(d.detail).toBe("Re: hi");
+  });
+
+  it("notes a message that was skipped", () => {
+    const d = describeEvent(ev(9, "message_ignored", { channel: "whatsapp", type: "image", reason: "only text messages are handled" }));
+    expect(d.title).toBe("WhatsApp image message skipped");
+    expect(d.detail).toBe("only text messages are handled");
+    expect(d.tone).toBe("muted");
+  });
+
+  it("registers every reply event with the live stream", () => {
+    for (const type of ["reply_sent", "reply_failed", "reply_logged", "message_ignored"]) {
+      expect(EVENT_TYPES).toContain(type);
+    }
+    expect(EVENT_TYPES).not.toContain("would_send");
   });
 
   it("falls back to the raw type for unknown events", () => {

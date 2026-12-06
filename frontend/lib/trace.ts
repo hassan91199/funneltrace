@@ -20,7 +20,10 @@ export const EVENT_TYPES = [
   "draft_failed",
   "draft_approved",
   "draft_rejected",
-  "would_send",
+  "reply_sent",
+  "reply_failed",
+  "reply_logged",
+  "message_ignored",
   "crm_synced",
   "crm_failed",
 ] as const;
@@ -36,6 +39,14 @@ const text = (value: unknown): string => (value == null ? "" : String(value));
 
 const CHANNELS: Record<string, string> = { web_form: "web form", whatsapp: "WhatsApp" };
 const CRMS: Record<string, string> = { hubspot: "HubSpot" };
+const FAILURE_REASONS: Record<string, string> = {
+  recipient_not_allowed: "recipient is not on the allowed list",
+  window_expired: "outside the 24-hour reply window",
+  auth: "WhatsApp access token was rejected",
+  rate_limit: "WhatsApp rate limit reached",
+  not_configured: "WhatsApp is not configured",
+  other: "delivery failed",
+};
 const ACTIONS: Record<string, string> = { create: "created", update: "updated" };
 
 const lookup = (names: Record<string, string>, key: unknown): string => names[text(key)] ?? text(key);
@@ -69,11 +80,28 @@ export function describeEvent(event: TraceEvent): Description {
       return { title: "Draft approved", tone: "success" };
     case "draft_rejected":
       return { title: "Draft rejected", tone: "muted" };
-    case "would_send":
+    case "reply_sent":
       return {
-        title: `Would send via ${channelName(p.channel)} to ${text(p.to)}`,
-        detail: text(p.subject),
+        title: `Reply sent on ${channelName(p.channel)} to ${text(p.to)}`,
         tone: "success",
+      };
+    case "reply_failed":
+      return {
+        title: `Reply not sent: ${lookup(FAILURE_REASONS, p.kind) || "delivery failed"}`,
+        detail: text(p.error),
+        tone: "error",
+      };
+    case "reply_logged":
+      return {
+        title: "Reply logged, not sent: email is not connected",
+        detail: text(p.subject),
+        tone: "info",
+      };
+    case "message_ignored":
+      return {
+        title: `${channelName(p.channel)} ${text(p.type)} message skipped`,
+        detail: text(p.reason),
+        tone: "muted",
       };
     case "crm_synced":
       return {

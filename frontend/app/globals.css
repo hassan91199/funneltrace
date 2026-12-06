@@ -50,7 +50,7 @@ h2 {
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 340px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 1rem;
   padding: 1rem 1.25rem 2rem;
   max-width: 1500px;
@@ -73,10 +73,6 @@ h2 {
   padding: 1rem;
   min-width: 0;
   align-self: start;
-}
-
-.layout.present {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
 @media (max-width: 1000px) {
@@ -213,8 +209,7 @@ button:disabled {
   margin-bottom: 0.75rem;
 }
 
-.trace-bar label,
-.demo label {
+.trace-bar label {
   display: grid;
   gap: 0.2rem;
   font-size: 0.8rem;
@@ -277,22 +272,8 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
-.demo {
-  display: grid;
-  gap: 1rem;
-}
 
-.presets {
-  display: grid;
-  gap: 0.4rem;
-}
 
-.demo form {
-  display: grid;
-  gap: 0.5rem;
-  border-top: 1px solid var(--line);
-  padding-top: 0.75rem;
-}
 
 input,
 select,
@@ -339,8 +320,3 @@ textarea {
   letter-spacing: 0.04em;
 }
 
-.sent {
-  margin: 0;
-  color: var(--ok, #3ecf8e);
-  font-size: 0.85rem;
-}
