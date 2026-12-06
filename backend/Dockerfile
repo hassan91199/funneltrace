@@ -10,6 +10,7 @@ RUN pip install --no-cache-dir -r requirements.txt -r requirements-dev.txt
 
 COPY funneltrace/ funneltrace/
 COPY eval/ eval/
+COPY scripts/ scripts/
 COPY migrations/ migrations/
 COPY tests/ tests/
 COPY pyproject.toml pyproject.toml

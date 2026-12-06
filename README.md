@@ -17,14 +17,14 @@ are added afterwards (`demo/` has the scripts that make it).
 ```mermaid
 flowchart LR
     form[Web form] --> api
-    wa[WhatsApp-style webhook] --> api
+    wa[WhatsApp Cloud webhook] --> api
     subgraph api[FastAPI]
         intake[Normalize to one lead shape] --> dedup[Dedup by email or phone<br/>plus compatible name]
         dedup --> score[LLM scoring:<br/>category, confidence, reasoning]
         score --> draft[LLM follow-up draft]
     end
     draft --> inbox[Approval inbox]
-    inbox -- approve --> send[Log would-send payload]
+    inbox -- approve --> send[WhatsApp reply via Cloud API,<br/>web-form reply logged]
     send --> crm[CrmSync interface]
     crm --> hubspot[HubSpot adapter]
     api --> pg[(PostgreSQL:<br/>leads, scores, drafts, trace events)]
@@ -32,7 +32,9 @@ flowchart LR
     inbox --- ui
 ```
 
-Nothing is sent to a lead: approval only logs the payload that would be sent. Every step writes a trace event
+After approval, a WhatsApp reply is sent through the WhatsApp Cloud API when it is configured (built and
+tested against fixtures and fakes; not yet verified against live Meta), and a web-form reply is only
+logged, because there is no email integration. Every step writes a trace event
 to Postgres, and the UI follows them live over server-sent events and can replay a lead's full journey. The LLM
 and the CRM sit behind interfaces, so the default test suite runs against fakes with no network.
 
@@ -71,10 +73,10 @@ cd backend && .venv/bin/uvicorn funneltrace.api:app --port 8000   # API
 cd frontend && npm install && npm run dev                           # UI on http://localhost:3000
 ```
 
-Open the UI, send a lead from the panel on the right, watch the trace, then approve the draft in the inbox.
-
-For screen recordings, build the UI with `NEXT_PUBLIC_PRESENT=1` (`NEXT_PUBLIC_PRESENT=1 npm run build && npm start`):
-it hides the lead panel and shows the inbox and live trace side by side. The variable is read at build time.
+The dashboard has no way to create leads. They arrive through the company's contact page
+(`http://localhost:3000/contact`, which posts to the web-form webhook) or the WhatsApp Cloud webhook
+(`/webhooks/whatsapp/cloud`). For local testing without Meta, `backend/scripts/send_test_lead.py` posts one
+made-up lead to a running API.
 
 DB-backed tests are opt-in: set `FUNNELTRACE_TEST_DATABASE_URL` to a scratch database (it drops and recreates the `public` schema).
 
