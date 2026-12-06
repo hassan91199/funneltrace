@@ -24,6 +24,7 @@ SIZE = {"width": 1440, "height": 900}
 CURSOR = """
 window.addEventListener('DOMContentLoaded', () => {
   const dot = document.createElement('div');
+  dot.id = 'rec-cursor';
   dot.style.cssText = 'position:fixed;z-index:99999;width:18px;height:18px;border-radius:50%;' +
     'background:rgba(255,200,0,.85);border:2px solid #fff;box-shadow:0 0 0 3px rgba(0,0,0,.35);' +
     'pointer-events:none;left:-40px;top:-40px;transform:translate(-50%,-50%)';
@@ -85,7 +86,10 @@ def main() -> None:
             cues[scene]["end"] = now()
 
         def shot(name: str) -> None:
+            # Stills are public too: take them without the recorder's cursor dot.
+            page.evaluate("document.getElementById('rec-cursor').style.visibility = 'hidden'")
             page.screenshot(path=str(BUILD / "shots" / f"{name}.png"))
+            page.evaluate("document.getElementById('rec-cursor').style.visibility = 'visible'")
 
         def click_button(name: str) -> None:
             button = page.get_by_role("button", name=name, exact=True)
