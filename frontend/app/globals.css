@@ -96,6 +96,7 @@ h2 {
 }
 
 .events {
+  position: relative; /* offsetTop of events is measured against this box */
   max-height: 70vh;
   overflow-y: auto;
   gap: 0.5rem;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { describeEvent, leadNames, type TraceEvent } from "@/lib/trace";
 
@@ -12,9 +12,19 @@ export function TracePanel({ events, connected }: Props) {
   const shown = leadId ? events.filter((e) => e.lead_id === leadId) : events;
   const list = useRef<HTMLOListElement>(null);
 
-  // Keep the newest event in view as the journey grows.
-  useEffect(() => {
-    if (list.current) list.current.scrollTop = list.current.scrollHeight;
+  // Keep the newest event in view as the journey grows, with the view starting on a whole event:
+  // plain scroll-to-bottom leaves the oldest visible event cut in half at the top edge.
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    el.style.height = "";
+    el.scrollTop = el.scrollHeight;
+    if (el.scrollHeight <= el.clientHeight) return;
+    const first = Array.from(el.children).find((child) => (child as HTMLElement).offsetTop >= el.scrollTop);
+    if (!first) return;
+    const top = (first as HTMLElement).offsetTop;
+    el.style.height = `${el.scrollHeight - top}px`;
+    el.scrollTop = top;
   }, [shown.length, leadId]);
 
   return (
