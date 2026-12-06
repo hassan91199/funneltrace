@@ -115,9 +115,9 @@ def test_draft_lifecycle_and_events_persist(repo):
     assert decided.status == "approved" and decided.decided_at is not None
     assert repo.decide_draft(second.draft_id, "rejected") is None  # already decided
 
-    repo.log_event(lead.lead_id, "would_send", {"to": "d@x.co"})
+    repo.log_event(lead.lead_id, "reply_logged", {"to": "d@x.co"})
     (event,) = repo.events_for(lead.lead_id)
-    assert event.type == "would_send" and event.payload == {"to": "d@x.co"}
+    assert event.type == "reply_logged" and event.payload == {"to": "d@x.co"}
 
 
 def test_crm_syncs_persist_per_lead(repo):

@@ -38,3 +38,28 @@ class CrmSync(Protocol):
         lifecycle_stage and, when the lead was synced before, external_id.
         Raises CrmError on failure."""
         ...
+
+
+class SendError(Exception):
+    """A reply could not be delivered. `kind` says why, so the trace can show a clear reason:
+    not_configured | recipient_not_allowed | window_expired | auth | rate_limit | other."""
+
+    def __init__(self, kind: str, detail: str) -> None:
+        super().__init__(detail)
+        self.kind = kind
+
+
+@dataclass(frozen=True)
+class SendResult:
+    message_id: str
+
+
+@runtime_checkable
+class MessageSender(Protocol):
+    """Delivers an approved reply to a lead on their own channel (WhatsApp is the real one)."""
+
+    name: str
+
+    def send_text(self, to: str, body: str) -> SendResult:
+        """`to` is the lead's number as digits. Raises SendError on any failure."""
+        ...

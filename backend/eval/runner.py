@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from eval.test_set import TEST_SET
 from funneltrace.api import create_app
+from funneltrace.interfaces import SendResult
 
 JUDGE_SYSTEM = """\
 You grade a drafted reply to an inbound lead for a small home-services company. You are given \
@@ -164,6 +165,13 @@ def judge_draft(judge, event: dict, messages: list[tuple[str, str]], subject: st
     return points, None
 
 
+class _NoSender:
+    name = "none"
+
+    def send_text(self, to, body):
+        return SendResult("eval-not-sent")
+
+
 def run_eval(
     llm,
     judge,
@@ -174,7 +182,10 @@ def run_eval(
     clock: Callable[[], float] = time.perf_counter,
     draft_llm=None,
 ) -> EvalReport:
-    client = TestClient(create_app(repo=repo, llm=llm, crm=crm, draft_llm=draft_llm))
+    # The eval's leads are made up: approvals must never reach WhatsApp, even with credentials set.
+    client = TestClient(
+        create_app(repo=repo, llm=llm, crm=crm, draft_llm=draft_llm, sender=_NoSender())
+    )
     first_lead: dict[str, str] = {}  # person -> lead id of their first event
     results: list[EventResult] = []
 

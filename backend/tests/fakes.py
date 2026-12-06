@@ -1,4 +1,4 @@
-from funneltrace.interfaces import CrmResult
+from funneltrace.interfaces import CrmResult, SendResult
 
 
 class FakeLLM:
@@ -56,3 +56,19 @@ class FakeCrm:
         if contact.get("external_id"):
             return CrmResult(contact["external_id"], "update")
         return CrmResult(f"crm-{len(self.calls)}", "create")
+
+
+class FakeSender:
+    """Records every send instead of calling Meta. Pass `error=` (a SendError) to fail them all."""
+
+    name = "whatsapp"
+
+    def __init__(self, error=None):
+        self.sent: list[tuple[str, str]] = []
+        self._error = error
+
+    def send_text(self, to, body):
+        if self._error:
+            raise self._error
+        self.sent.append((to, body))
+        return SendResult(f"wamid.sent{len(self.sent)}")

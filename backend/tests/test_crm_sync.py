@@ -108,7 +108,7 @@ def test_a_crm_failure_does_not_undo_the_approval_and_is_recorded():
     resp = client.post(f"/drafts/{body['draft']['id']}/approve")
     assert resp.status_code == 200
     assert resp.json()["draft"]["status"] == "approved"
-    assert resp.json()["would_send"]["to"] == "sarah@x.co"
+    assert resp.json()["reply"]["to"] == "sarah@x.co"
     assert resp.json()["crm"]["status"] == "failed"
     assert "401" in resp.json()["crm"]["error"]
     (record,) = repo.crm_syncs_for(body["lead_id"])

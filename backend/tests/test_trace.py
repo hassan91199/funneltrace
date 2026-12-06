@@ -41,7 +41,7 @@ def test_a_lead_journey_is_traced_step_by_step_through_approval_and_crm():
         "scored",
         "drafted",
         "draft_approved",
-        "would_send",
+        "reply_logged",
         "crm_synced",
     ]
 
@@ -78,7 +78,7 @@ def test_a_rejection_is_traced_and_nothing_is_sent_or_synced():
     body = client.post("/webhooks/web-form", json=FORM).json()
     client.post(f"/drafts/{body['draft']['id']}/reject")
     assert types(repo, body["lead_id"])[-1] == "draft_rejected"
-    assert "would_send" not in types(repo, body["lead_id"])
+    assert "reply_logged" not in types(repo, body["lead_id"])
 
 
 def test_failures_are_traced_instead_of_vanishing():
@@ -93,7 +93,7 @@ def test_failures_are_traced_instead_of_vanishing():
     client, repo = make(crm=FakeCrm(error=CrmError("HubSpot 401")))
     body = client.post("/webhooks/web-form", json=FORM).json()
     client.post(f"/drafts/{body['draft']['id']}/approve")
-    assert types(repo, body["lead_id"])[-3:] == ["draft_approved", "would_send", "crm_failed"]
+    assert types(repo, body["lead_id"])[-3:] == ["draft_approved", "reply_logged", "crm_failed"]
 
 
 def parse_sse(text):

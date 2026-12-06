@@ -17,6 +17,7 @@ class InboundLead:
     normalized_phone: str | None
     message: str
     raw_payload: dict
+    external_id: str | None = None  # the channel's own message id (dedupes webhook retries)
 
 
 def normalize_email(raw: str | None) -> str | None:
@@ -67,7 +68,7 @@ def normalize_web_form(payload: dict) -> InboundLead:
     )
 
 
-def normalize_whatsapp(payload: dict) -> InboundLead:
+def normalize_whatsapp(payload: dict, external_id: str | None = None) -> InboundLead:
     number = normalize_phone(payload.get("from"))
     if number is None:
         raise ValueError("from must be a usable phone number")
@@ -81,4 +82,5 @@ def normalize_whatsapp(payload: dict) -> InboundLead:
         normalized_phone=number,
         message=message,
         raw_payload=dict(payload),
+        external_id=external_id,
     )

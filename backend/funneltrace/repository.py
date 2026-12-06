@@ -73,6 +73,14 @@ class CrmSyncRecord:
 class LeadRepository(Protocol):
     def add_lead(self, inbound: InboundLead) -> StoredLead: ...
 
+    def seen_external_id(self, external_id: str) -> bool:
+        """Whether a message with this channel id (a WhatsApp wamid) is already stored."""
+        ...
+
+    def last_inbound_at(self, lead_id: str, channel: str) -> datetime | None:
+        """When the lead last wrote on this channel; None if never."""
+        ...
+
     def get_context(self, lead_id: str) -> LeadContext: ...
 
     def add_score(self, lead_id: str, score: ScoreResult, model: str) -> str: ...
@@ -134,6 +142,8 @@ class InMemoryLeadRepository:
         self.leads: list[InboundLead] = []
         self.records: list[LeadRecord] = []
         self._messages: dict[str, list[tuple[str, str]]] = {}
+        self._received: dict[str, list[tuple[str, datetime]]] = {}
+        self._external_ids: set[str] = set()
         self._scores: dict[str, list[tuple[str, StoredScore]]] = {}
         self._drafts: list[tuple[Draft, str | None]] = []  # (draft, scoring_id)
         self._events: list[TraceEvent] = []
@@ -149,6 +159,8 @@ class InMemoryLeadRepository:
             ],
         )
         message_id = str(uuid.uuid4())
+        if inbound.external_id:
+            self._external_ids.add(inbound.external_id)
         if match is None:
             record = LeadRecord(
                 str(uuid.uuid4()),
@@ -160,15 +172,24 @@ class InMemoryLeadRepository:
             )
             self.records.append(record)
             self._messages[record.lead_id] = [(inbound.channel, inbound.message)]
+            self._received[record.lead_id] = [(inbound.channel, datetime.now(UTC))]
             return StoredLead(record.lead_id, message_id, is_new=True)
         record = next(r for r in self.records if r.lead_id == match.lead_id)
         self._messages[record.lead_id].append((inbound.channel, inbound.message))
+        self._received[record.lead_id].append((inbound.channel, datetime.now(UTC)))
         record.name = merged_name(record.name, inbound.name)
         if not record.normalized_email:
             record.email, record.normalized_email = inbound.email, inbound.normalized_email
         if not record.normalized_phone:
             record.phone, record.normalized_phone = inbound.phone, inbound.normalized_phone
         return StoredLead(record.lead_id, message_id, is_new=False, match_reason=match.reason)
+
+    def seen_external_id(self, external_id: str) -> bool:
+        return bool(external_id) and external_id in self._external_ids
+
+    def last_inbound_at(self, lead_id: str, channel: str) -> datetime | None:
+        times = [at for ch, at in self._received.get(lead_id, []) if ch == channel]
+        return max(times) if times else None
 
     def get_context(self, lead_id: str) -> LeadContext:
         record = next(r for r in self.records if r.lead_id == lead_id)
@@ -296,14 +317,16 @@ class PgLeadRepository:
                     ),
                 )
             message_id = conn.execute(
-                "INSERT INTO lead_messages (lead_id, channel, body, raw_payload, match_reason) "
-                "VALUES (%s, %s, %s, %s, %s) RETURNING id",
+                "INSERT INTO lead_messages "
+                "(lead_id, channel, body, raw_payload, match_reason, external_id) "
+                "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
                 (
                     lead_id,
                     inbound.channel,
                     inbound.message,
                     Jsonb(inbound.raw_payload),
                     match.reason if match else None,
+                    inbound.external_id or None,
                 ),
             ).fetchone()[0]
         return StoredLead(
@@ -312,6 +335,21 @@ class PgLeadRepository:
             is_new=match is None,
             match_reason=match.reason if match else None,
         )
+
+    def seen_external_id(self, external_id: str) -> bool:
+        if not external_id:
+            return False
+        with psycopg.connect(self._url) as conn:
+            return conn.execute(
+                "SELECT 1 FROM lead_messages WHERE external_id = %s", (external_id,)
+            ).fetchone() is not None
+
+    def last_inbound_at(self, lead_id: str, channel: str) -> datetime | None:
+        with psycopg.connect(self._url) as conn:
+            return conn.execute(
+                "SELECT max(received_at) FROM lead_messages WHERE lead_id = %s AND channel = %s",
+                (lead_id, channel),
+            ).fetchone()[0]
 
     def get_context(self, lead_id: str) -> LeadContext:
         with psycopg.connect(self._url) as conn:

@@ -1,24 +1,35 @@
+import json
 import logging
 import os
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from funneltrace.config import Settings, load_env
+from funneltrace.config import Settings, WhatsAppSettings, load_env
 from funneltrace.crm import LIFECYCLE_STAGE, HubSpotCrm
 from funneltrace.drafting import DraftingError, draft_followup
 from funneltrace.intake import InboundLead, normalize_web_form, normalize_whatsapp
-from funneltrace.interfaces import CrmError, CrmSync, LeadLLM
+from funneltrace.interfaces import CrmError, CrmSync, LeadLLM, MessageSender, SendError
 from funneltrace.openai_llm import OpenAILLM
 from funneltrace.repository import Draft, LeadRepository, PgLeadRepository
 from funneltrace.scoring import ScoringError, score_lead
 from funneltrace.trace import stream_events
+from funneltrace.whatsapp import (
+    WhatsAppCloudSender,
+    mask_phone,
+    parse_cloud_payload,
+    verify_signature,
+)
 
 logger = logging.getLogger("funneltrace.outbound")
+
+# Meta only allows free-form text within 24 hours of the lead's last message to us.
+WHATSAPP_WINDOW = timedelta(hours=24)
 
 DraftStatus = Literal["pending", "approved", "rejected", "superseded"]
 
@@ -59,6 +70,8 @@ def create_app(
     llm: LeadLLM | None = None,
     crm: CrmSync | None = None,
     draft_llm: LeadLLM | None = None,
+    sender: MessageSender | None = None,
+    whatsapp: WhatsAppSettings | None = None,
 ) -> FastAPI:
     app = FastAPI(title="FunnelTrace")
     load_env()
@@ -67,7 +80,14 @@ def create_app(
         CORSMiddleware, allow_origins=[o.strip() for o in origins], allow_methods=["*"]
     )
     # An injected model (the tests, the eval) writes drafts too unless told otherwise.
-    holder: dict = {"repo": repo, "llm": llm, "crm": crm, "draft_llm": draft_llm or llm}
+    holder: dict = {
+        "repo": repo,
+        "llm": llm,
+        "crm": crm,
+        "draft_llm": draft_llm or llm,
+        "sender": sender,
+        "whatsapp": whatsapp,
+    }
 
     def get_repo() -> LeadRepository:
         # Built on first use so importing the app never needs a database.
@@ -102,6 +122,21 @@ def create_app(
             load_env()
             holder["crm"] = HubSpotCrm(os.environ.get("HUBSPOT_ACCESS_TOKEN", ""))
         return holder["crm"]
+
+    def get_whatsapp() -> WhatsAppSettings:
+        if holder["whatsapp"] is None:
+            load_env()
+            holder["whatsapp"] = WhatsAppSettings.from_env()
+        return holder["whatsapp"]
+
+    def get_sender() -> MessageSender:
+        # Missing credentials raise SendError("not_configured"), which the trace records.
+        if holder["sender"] is None:
+            settings = get_whatsapp()
+            holder["sender"] = WhatsAppCloudSender(
+                settings.access_token, settings.phone_number_id, settings.api_version
+            )
+        return holder["sender"]
 
     def triage(lead_id: str) -> dict:
         """Score the lead, then draft a reply held for approval. A failure in either step
@@ -177,21 +212,45 @@ def create_app(
             **triage(stored.lead_id),
         }
 
-    def would_send_payload(draft: Draft) -> dict:
-        context = get_repo().get_context(draft.lead_id)
+    def reply(draft: Draft) -> dict:
+        """Deliver an approved draft where the lead last wrote, and trace what happened.
+
+        WhatsApp is really sent (inside the 24 hour window, to allowed numbers); the web form has
+        no email integration behind it, so that reply is logged and says so. A failed send never
+        undoes the approval: it is traced with its reason and the CRM sync still runs."""
+        repo = get_repo()
+        context = repo.get_context(draft.lead_id)
         channel = context.messages[-1][0]
-        # Reply where the lead last wrote: email for the form, phone for WhatsApp.
-        if channel == "web_form" and context.email:
-            to = context.email
-        else:
-            to = context.phone or context.email
-        return {
-            "draft_id": draft.draft_id,
-            "channel": channel,
-            "to": to,
-            "subject": draft.subject,
-            "body": draft.body,
-        }
+        if channel != "whatsapp" or not context.phone:
+            payload = {
+                "draft_id": draft.draft_id,
+                "channel": channel,
+                "to": context.email or context.phone,
+                "subject": draft.subject,
+                "body": draft.body,
+                "reason": "email is not connected, the reply is logged only",
+            }
+            repo.log_event(draft.lead_id, "reply_logged", payload)
+            logger.info("reply logged, not sent: %s", payload)
+            return {"status": "logged", **payload}
+        base = {"draft_id": draft.draft_id, "channel": "whatsapp", "to": mask_phone(context.phone)}
+        try:
+            last = repo.last_inbound_at(draft.lead_id, "whatsapp")
+            if last is None or datetime.now(UTC) - last > WHATSAPP_WINDOW:
+                raise SendError(
+                    "window_expired",
+                    "the lead's last WhatsApp message is more than 24 hours old; free-form "
+                    "replies are only allowed inside that window",
+                )
+            result = get_sender().send_text(context.phone, draft.body)
+        except SendError as exc:
+            failed = {**base, "kind": exc.kind, "error": str(exc)}
+            repo.log_event(draft.lead_id, "reply_failed", failed)
+            logger.warning("whatsapp reply failed (%s): %s", exc.kind, exc)
+            return {"status": "failed", **failed}
+        sent = {**base, "message_id": result.message_id}
+        repo.log_event(draft.lead_id, "reply_sent", sent)
+        return {"status": "sent", **sent}
 
     def sync_to_crm(draft: Draft) -> dict:
         """Push the approved lead to the CRM. The approval stands even if this fails: the
@@ -252,11 +311,7 @@ def create_app(
         out: dict = {"draft": draft_json(draft)}
         repo.log_event(draft.lead_id, f"draft_{status}", {"draft_id": draft.draft_id})
         if status == "approved":
-            # Nothing leaves the system: the "send" is a logged payload, only after approval.
-            payload = would_send_payload(draft)
-            repo.log_event(draft.lead_id, "would_send", payload)
-            logger.info("would send: %s", payload)
-            out["would_send"] = payload
+            out["reply"] = reply(draft)
             out["crm"] = sync_to_crm(draft)
         return out
 
@@ -279,6 +334,60 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return store(inbound)
+
+    @app.get("/webhooks/whatsapp/cloud")
+    def whatsapp_verify(
+        mode: str | None = Query(default=None, alias="hub.mode"),
+        verify_token: str | None = Query(default=None, alias="hub.verify_token"),
+        challenge: str | None = Query(default=None, alias="hub.challenge"),
+    ) -> PlainTextResponse:
+        """Meta's subscription handshake: echo the challenge if the token is ours."""
+        settings = get_whatsapp()
+        if (
+            not settings.verify_token
+            or mode != "subscribe"
+            or verify_token != settings.verify_token
+            or challenge is None
+        ):
+            raise HTTPException(status_code=403, detail="verification failed")
+        return PlainTextResponse(challenge)
+
+    def process_cloud_messages(messages: list) -> None:
+        repo = get_repo()
+        for message in messages:
+            try:
+                if message.text is None:
+                    repo.log_event(
+                        None,
+                        "message_ignored",
+                        {
+                            "channel": "whatsapp",
+                            "type": message.type,
+                            "reason": "only text messages are handled",
+                        },
+                    )
+                elif not repo.seen_external_id(message.wa_message_id):
+                    store(message.to_inbound())
+            except Exception:  # one bad message must not drop the rest of the delivery
+                logger.exception(
+                    "whatsapp message %s could not be processed", message.wa_message_id
+                )
+
+    @app.post("/webhooks/whatsapp/cloud")
+    async def whatsapp_cloud(request: Request, background: BackgroundTasks) -> dict:
+        """Meta's delivery. Checked against the raw body first, acknowledged at once, and worked
+        on afterwards: scoring takes seconds and Meta retries a slow acknowledgement."""
+        raw = await request.body()
+        signature = request.headers.get("x-hub-signature-256")
+        if not verify_signature(get_whatsapp().app_secret, raw, signature):
+            raise HTTPException(status_code=403, detail="invalid signature")
+        try:
+            payload = json.loads(raw)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="body is not JSON") from None
+        messages = parse_cloud_payload(payload)
+        background.add_task(process_cloud_messages, messages)
+        return {"received": len(messages)}
 
     @app.get("/drafts")
     def list_drafts(status: DraftStatus | None = None) -> list[dict]:
