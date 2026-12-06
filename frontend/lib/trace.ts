@@ -34,11 +34,21 @@ export function mergeEvents(current: TraceEvent[], incoming: TraceEvent[]): Trac
 
 const text = (value: unknown): string => (value == null ? "" : String(value));
 
+const CHANNELS: Record<string, string> = { web_form: "web form", whatsapp: "WhatsApp" };
+const CRMS: Record<string, string> = { hubspot: "HubSpot" };
+const ACTIONS: Record<string, string> = { create: "created", update: "updated" };
+
+const lookup = (names: Record<string, string>, key: unknown): string => names[text(key)] ?? text(key);
+
+/** How a channel id reads on screen: never the raw identifier. */
+export const channelName = (channel: unknown): string => lookup(CHANNELS, channel);
+const crmName = (crm: unknown): string => lookup(CRMS, crm);
+
 export function describeEvent(event: TraceEvent): Description {
   const p = event.payload;
   switch (event.type) {
     case "lead_received":
-      return { title: `Lead received via ${text(p.channel)}`, detail: text(p.message), tone: "info" };
+      return { title: `Lead received via ${channelName(p.channel)}`, detail: text(p.message), tone: "info" };
     case "dedup_decision":
       return p.is_new
         ? { title: "New lead", tone: "info" }
@@ -61,18 +71,18 @@ export function describeEvent(event: TraceEvent): Description {
       return { title: "Draft rejected", tone: "muted" };
     case "would_send":
       return {
-        title: `Would send via ${text(p.channel)} to ${text(p.to)}`,
+        title: `Would send via ${channelName(p.channel)} to ${text(p.to)}`,
         detail: text(p.subject),
         tone: "success",
       };
     case "crm_synced":
       return {
-        title: `CRM write: ${text(p.crm)} ${text(p.action)}`,
-        detail: `contact ${text(p.external_id)} · ${text(p.lifecycle_stage)}`,
+        title: `CRM write: ${crmName(p.crm)} ${lookup(ACTIONS, p.action)}`,
+        detail: p.lifecycle_stage ? `Lifecycle stage: ${text(p.lifecycle_stage)}` : undefined,
         tone: "success",
       };
     case "crm_failed":
-      return { title: `CRM write failed: ${text(p.crm)}`, detail: text(p.error), tone: "error" };
+      return { title: `CRM write failed: ${crmName(p.crm)}`, detail: text(p.error), tone: "error" };
     default:
       return { title: event.type, tone: "muted" };
   }
@@ -86,4 +96,17 @@ export function leadNames(events: TraceEvent[]): Record<string, string> {
     }
   }
   return names;
+}
+
+export type LeadContext = { channel: string; message: string };
+
+/** The latest message each lead sent and where it came from, for showing next to a draft. */
+export function leadContext(events: TraceEvent[]): Record<string, LeadContext> {
+  const context: Record<string, LeadContext> = {};
+  for (const e of events) {
+    if (e.type === "lead_received" && e.lead_id) {
+      context[e.lead_id] = { channel: channelName(e.payload.channel), message: text(e.payload.message) };
+    }
+  }
+  return context;
 }

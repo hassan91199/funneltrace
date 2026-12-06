@@ -71,7 +71,10 @@ cd backend && .venv/bin/uvicorn funneltrace.api:app --port 8000   # API
 cd frontend && npm install && npm run dev                           # UI on http://localhost:3000
 ```
 
-Open the UI, fire a demo lead, watch the trace, then approve the draft in the inbox.
+Open the UI, send a lead from the panel on the right, watch the trace, then approve the draft in the inbox.
+
+For screen recordings, build the UI with `NEXT_PUBLIC_PRESENT=1` (`NEXT_PUBLIC_PRESENT=1 npm run build && npm start`):
+it hides the lead panel and shows the inbox and live trace side by side. The variable is read at build time.
 
 DB-backed tests are opt-in: set `FUNNELTRACE_TEST_DATABASE_URL` to a scratch database (it drops and recreates the `public` schema).
 

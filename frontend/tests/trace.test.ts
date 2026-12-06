@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { describeEvent, leadNames, mergeEvents, type TraceEvent } from "@/lib/trace";
+import { channelName, describeEvent, leadContext, leadNames, mergeEvents, type TraceEvent } from "@/lib/trace";
 
 const ev = (id: number, type: string, payload: Record<string, unknown> = {}, lead = "L1"): TraceEvent => ({
   id,
@@ -41,18 +41,22 @@ describe("describeEvent", () => {
     const ok = describeEvent(
       ev(4, "crm_synced", { crm: "hubspot", action: "create", external_id: "501", lifecycle_stage: "salesqualifiedlead" }),
     );
-    expect(ok.title).toBe("CRM write: hubspot create");
-    expect(ok.detail).toContain("501");
+    expect(ok.title).toBe("CRM write: HubSpot created");
     expect(ok.detail).toContain("salesqualifiedlead");
+    expect(ok.detail).not.toContain("501");
+    expect(describeEvent(ev(8, "crm_synced", { crm: "hubspot", action: "update" })).title).toBe(
+      "CRM write: HubSpot updated",
+    );
     expect(ok.tone).toBe("success");
     const bad = describeEvent(ev(5, "crm_failed", { crm: "hubspot", error: "HubSpot 401" }));
     expect(bad.tone).toBe("error");
+    expect(bad.title).toBe("CRM write failed: HubSpot");
     expect(bad.detail).toBe("HubSpot 401");
   });
 
   it("shows the would-send payload", () => {
     const d = describeEvent(ev(6, "would_send", { channel: "web_form", to: "a@x.co", subject: "Re: hi" }));
-    expect(d.title).toBe("Would send via web_form to a@x.co");
+    expect(d.title).toBe("Would send via web form to a@x.co");
     expect(d.detail).toBe("Re: hi");
   });
 
@@ -65,5 +69,33 @@ describe("leadNames", () => {
   it("maps lead ids to the name they arrived with", () => {
     const names = leadNames([ev(1, "lead_received", { name: "Sarah" }, "L1"), ev(2, "scored", {}, "L1")]);
     expect(names).toEqual({ L1: "Sarah" });
+  });
+});
+
+describe("channelName", () => {
+  it("never shows raw identifiers", () => {
+    expect(channelName("web_form")).toBe("web form");
+    expect(channelName("whatsapp")).toBe("WhatsApp");
+    expect(describeEvent(ev(1, "lead_received", { channel: "whatsapp", message: "hi" })).title).toBe(
+      "Lead received via WhatsApp",
+    );
+    expect(describeEvent(ev(2, "lead_received", { channel: "web_form", message: "hi" })).title).toBe(
+      "Lead received via web form",
+    );
+  });
+});
+
+describe("leadContext", () => {
+  it("keeps each lead's latest incoming message and its channel", () => {
+    const context = leadContext([
+      ev(1, "lead_received", { name: "Sarah", channel: "web_form", message: "furnace out" }, "L1"),
+      ev(2, "scored", {}, "L1"),
+      ev(3, "lead_received", { name: "Sarah M", channel: "whatsapp", message: "call me today" }, "L1"),
+      ev(4, "lead_received", { name: "Priya", channel: "whatsapp", message: "tune up?" }, "L2"),
+    ]);
+    expect(context).toEqual({
+      L1: { channel: "WhatsApp", message: "call me today" },
+      L2: { channel: "WhatsApp", message: "tune up?" },
+    });
   });
 });

@@ -75,6 +75,10 @@ h2 {
   align-self: start;
 }
 
+.layout.present {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
 @media (max-width: 1000px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
@@ -299,4 +303,43 @@ textarea {
   border-radius: 6px;
   padding: 0.35rem 0.5rem;
   width: 100%;
+}
+
+.incoming {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  margin: 0.5rem 0;
+}
+
+.incoming p {
+  margin: 0;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.chip {
+  flex: none;
+  font-size: 0.7rem;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+}
+
+.reasoning .label {
+  display: block;
+  font-style: normal;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sent {
+  margin: 0;
+  color: var(--ok, #3ecf8e);
+  font-size: 0.85rem;
 }

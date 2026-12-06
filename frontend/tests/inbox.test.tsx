@@ -30,6 +30,24 @@ describe("Inbox", () => {
     expect(screen.getByText("We can visit this week.")).toBeInTheDocument();
   });
 
+  it("labels the reasoning and shows the incoming message with its channel", () => {
+    render(
+      <Inbox
+        drafts={[draft]}
+        onDecide={vi.fn()}
+        context={{ L1: { channel: "WhatsApp", message: "Furnace died, need a quote." } }}
+      />,
+    );
+    expect(screen.getByText("WhatsApp")).toBeInTheDocument();
+    expect(screen.getByText("Furnace died, need a quote.")).toBeInTheDocument();
+    expect(screen.getByText(/why this score/i)).toBeInTheDocument();
+  });
+
+  it("still renders a card when the incoming message is not known yet", () => {
+    render(<Inbox drafts={[draft]} onDecide={vi.fn()} context={{}} />);
+    expect(screen.getByText("Sarah Mitchell")).toBeInTheDocument();
+  });
+
   it("approves and rejects by draft id", async () => {
     const onDecide = vi.fn().mockResolvedValue(undefined);
     render(<Inbox drafts={[draft]} onDecide={onDecide} />);
@@ -41,7 +59,8 @@ describe("Inbox", () => {
 
   it("explains an empty inbox", () => {
     render(<Inbox drafts={[]} onDecide={vi.fn()} />);
-    expect(screen.getByText(/no drafts waiting/i)).toBeInTheDocument();
+    expect(screen.getByText("No drafts waiting. New leads appear here once scored.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/demo/i);
   });
 
   it("surfaces a failed decision instead of hiding it", async () => {

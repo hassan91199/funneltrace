@@ -26,7 +26,7 @@ describe("TracePanel", () => {
     const rows = screen.getAllByRole("listitem");
     expect(rows).toHaveLength(4);
     expect(within(rows[0]).getByText("Sarah")).toBeInTheDocument();
-    expect(within(rows[3]).getByText("CRM write: hubspot create")).toBeInTheDocument();
+    expect(within(rows[3]).getByText("CRM write: HubSpot created")).toBeInTheDocument();
   });
 
   it("narrows to one lead's journey and back", async () => {

@@ -102,7 +102,7 @@ def main() -> None:
         finish("intro")
 
         start("form", lead=0.6)
-        click_button("Hot: Sarah, form (furnace out)")
+        click_button("Sarah, web form: furnace out")
         wait_for_count("drafted", 1)
         page.locator(".card").first.wait_for()
         time.sleep(0.5)
@@ -110,7 +110,7 @@ def main() -> None:
         finish("form")
 
         start("merge", lead=0.6)
-        click_button("Same person: Sarah, WhatsApp (merges)")
+        click_button("Sarah, WhatsApp: follow-up")
         wait_for_count("drafted", 2)
         time.sleep(1.0)
         shot("02-cross-channel-merge")
@@ -125,7 +125,7 @@ def main() -> None:
         finish("approve")
 
         start("cold", lead=0.6)
-        click_button("Cold: Jason, form (SEO vendor)")
+        click_button("Jason, web form: SEO offer")
         wait_for_count("drafted", 3)
         time.sleep(2.5)
         shot("04-cold-lead")

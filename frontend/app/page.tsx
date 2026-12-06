@@ -6,7 +6,8 @@ import { DemoLeads } from "@/components/DemoLeads";
 import { Inbox } from "@/components/Inbox";
 import { TracePanel } from "@/components/TracePanel";
 import { decideDraft, listPendingDrafts, sendLead, type Draft } from "@/lib/api";
-import type { TraceEvent } from "@/lib/trace";
+import { leadContext, type TraceEvent } from "@/lib/trace";
+import { PRESENT } from "@/lib/config";
 import { useTrace } from "@/lib/useTrace";
 
 const INBOX_CHANGING = new Set(["drafted", "draft_approved", "draft_rejected"]);
@@ -49,7 +50,7 @@ export default function Home() {
   }, []);
 
   return (
-    <main className="layout">
+    <main className={PRESENT ? "layout present" : "layout"}>
       <header className="top">
         <h1>FunnelTrace</h1>
         <p>Leads in, scored and drafted by the model, sent nowhere until a human approves.</p>
@@ -59,6 +60,7 @@ export default function Home() {
         {loadError && <p className="error">Could not load drafts: {loadError}</p>}
         <Inbox
           drafts={drafts}
+          context={leadContext(events)}
           onDecide={async (id, decision) => {
             await decideDraft(id, decision);
             await refresh();
@@ -69,10 +71,12 @@ export default function Home() {
         <h2>Live trace</h2>
         <TracePanel events={events} connected={connected} />
       </section>
-      <section className="col">
-        <h2>Fire a demo lead</h2>
-        <DemoLeads onSend={async (channel, payload) => void (await sendLead(channel, payload))} />
-      </section>
+      {!PRESENT && (
+        <section className="col">
+          <h2>Send a lead</h2>
+          <DemoLeads onSend={async (channel, payload) => void (await sendLead(channel, payload))} />
+        </section>
+      )}
     </main>
   );
 }
