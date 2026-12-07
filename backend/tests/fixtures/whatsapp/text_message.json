@@ -16,14 +16,16 @@
                 "profile": {
                   "name": "Sarah M"
                 },
-                "wa_id": "14155550142"
+                "wa_id": "14155550142",
+                "user_id": "US.1000000000000000001"
               }
             ],
             "messages": [
               {
                 "from": "14155550142",
+                "from_user_id": "US.1000000000000000001",
                 "id": "wamid.TEXT1",
-                "timestamp": "1733500000",
+                "timestamp": "1796600788",
                 "text": {
                   "body": "Hi, my furnace died. Can someone call me today?"
                 },

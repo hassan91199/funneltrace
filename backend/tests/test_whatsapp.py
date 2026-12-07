@@ -42,6 +42,17 @@ def test_a_text_message_is_parsed_with_the_profile_name():
     assert msg.type == "text"
 
 
+def test_the_real_delivery_shape_has_user_ids_that_are_ignored():
+    # text_message.json is a real Meta delivery (numbers and names replaced); Meta adds
+    # user_id and from_user_id next to wa_id and from.
+    payload = fixture("text_message.json")
+    value = payload["entry"][0]["changes"][0]["value"]
+    assert "user_id" in value["contacts"][0]
+    assert "from_user_id" in value["messages"][0]
+    (msg,) = parse_cloud_payload(payload)
+    assert msg.sender == value["messages"][0]["from"]
+
+
 def test_every_message_in_a_delivery_is_returned_with_its_own_contact():
     first, second = parse_cloud_payload(fixture("two_messages.json"))
     assert (first.profile_name, second.profile_name) == ("Sarah M", "Priya")
