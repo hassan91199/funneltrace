@@ -32,9 +32,8 @@ flowchart LR
     inbox --- ui
 ```
 
-After approval, a WhatsApp reply is sent through the WhatsApp Cloud API when it is configured (built and
-tested against fixtures and fakes; not yet verified against live Meta), and a web-form reply is only
-logged, because there is no email integration. Every step writes a trace event
+After approval, a WhatsApp reply is sent through the WhatsApp Cloud API when it is configured (checked
+live against a Meta test number, see below), and a web-form reply is only logged, because there is no email integration. Every step writes a trace event
 to Postgres, and the UI follows them live over server-sent events and can replay a lead's full journey. The LLM
 and the CRM sit behind interfaces, so the default test suite runs against fakes with no network.
 
@@ -77,6 +76,16 @@ The dashboard has no way to create leads. They arrive through the company's cont
 (`http://localhost:3000/contact`, which posts to the web-form webhook) or the WhatsApp Cloud webhook
 (`/webhooks/whatsapp/cloud`). For local testing without Meta, `backend/scripts/send_test_lead.py` posts one
 made-up lead to a running API.
+
+**WhatsApp, what was checked live.** Against a Meta test number and a sandbox app (not a production number):
+Meta's webhook handshake, a real inbound message arriving with a valid `X-Hub-Signature-256`, the lead being
+merged by phone, scored and drafted, and an approved reply arriving on the sender's phone inside the 24-hour
+window. Two failure paths were triggered on purpose: a recipient that is not on the test number's
+allow-list (Graph error 131030, shown as "recipient not allowed") and an invalid token (190, shown as
+"auth"). **Not verified:** message templates and anything outside the 24-hour window, delivery or read
+receipts (status webhooks are accepted and ignored), a production number or business verification, the
+rate-limit error codes, the window-expired code (131047), and Meta redelivering a message (the duplicate
+check is covered by tests, not by a live redelivery). The test token expires after about a day.
 
 DB-backed tests are opt-in: set `FUNNELTRACE_TEST_DATABASE_URL` to a scratch database (it drops and recreates the `public` schema).
 
